@@ -19,9 +19,13 @@ export const SHOP_INFO = {
   subWording: "amanah | bergaransi | since 2023",
   highlights: [
     { label: "Amanah", desc: "Transaksi jujur & transparan", icon: "shield" },
-    { label: "Bergaransi", desc: "Sesuai SNK tiap aplikasi", icon: "award" },
+    {
+      label: "Bergaransi",
+      desc: "Sesuai SNK tiap aplikasi dan mengirimkan bukti login max 2 jam (durasi harian) & max 12 jam (durasi bulanan)",
+      icon: "award",
+    },
     { label: "Since 2023", desc: "Aktif melayani ribuan customer", icon: "calendar" },
-    { label: "+1k Proof", desc: "Testimoni real & terpercaya", icon: "heart" },
+    { label: "+1k Proof", desc: "Testimoni real & terpercaya di Telegram", icon: "heart" },
   ],
   payments: ["E-Wallet", "QRIS", "Bank Syariah Indonesia"],
   openHours: {
@@ -32,6 +36,8 @@ export const SHOP_INFO = {
     label: "07:30–20:40",
   },
   links: {
+    testimonialTelegram: "https://t.me/testimonimyeonjiemarktt",
+    whatsappChannel: "https://whatsapp.com/channel/0029Vb9O9RRCnA7xwuxKYV3c",
     canvaExplanation: "https://t.me/c/3889468524/10",
     profileDrive:
       "https://drive.google.com/drive/folders/1kPA26RmLWAPxsMjrfW7pOsuSDAZhE6a8",
@@ -1574,6 +1580,8 @@ export const GUIDE_DATA = {
   ],
   warrantyText:
     "Garansi berlaku sesuai catatan/SNK tiap aplikasi. Hubungi admin via WhatsApp dengan bukti pembelian/screenshot kendala.",
+  warrantyNote:
+    "mengirimkan bukti login max 2 jam (durasi harian) & max 12 jam (durasi bulanan)",
   snkCapcut: [
     "3U / 2U terdapat limit.",
     "Jika limit tidak ada garansi, cukup menunggu maksimal 7 hari.",
@@ -1594,36 +1602,46 @@ export const GUIDE_DATA = {
   ],
 };
 
-// Contoh testimoni awal yang bisa langsung diganti/dihapus
+// Testimoni real pelanggan myeonjiemarktt
 export const INITIAL_TESTIMONIALS = [
   {
-    id: "seed-1",
-    name: "@chococake_luv",
+    id: "seed-jess",
+    name: "Jess",
     rating: 5,
-    app: "Netflix 1P1U",
+    app: "Pelanggan Setia",
     message:
-      "Fast respon banget kak! Baru checkout langsung diproses, kualitas 4K lancar jaya. Pasti langganan di myeonjiemarktt 🥹💕",
+      "Udah langganan. Selalu fast resp dan ga ada masalah. Seller jg ramah. Sangat rekomen!",
     createdAt: "20 Desember 2026, 15:20 WIB",
-    colorIndex: 0,
+    colorIndex: 1,
   },
   {
-    id: "seed-2",
-    name: "@matchalatte_id",
+    id: "seed-fel",
+    name: "Fel",
     rating: 5,
-    app: "Canva Member 1 Bulan",
+    app: "Verified Buyer",
     message:
-      "Amanah poll! Udah langganan 3 bulan selalu renew tepat waktu, admin ramah banget gemas 🥐✨",
+      "Thankyou kakk sudah amanah & gercep bantuu 🫶🏻 lancar2 semua urusan & sehat selalu yaa!",
     createdAt: "19 Desember 2026, 19:45 WIB",
     colorIndex: 1,
   },
   {
-    id: "seed-3",
-    name: "@strawb_milk",
+    id: "seed-tetoty",
+    name: "tetoty",
     rating: 5,
-    app: "Zoom 100 Peserta",
+    app: "Verified Buyer",
     message:
-      "Nolong banget buat seminar kampus! Proses cepet ga pake ribet, dikasih form monitoring rapi 🎀",
-    createdAt: "18 Desember 2026, 09:12 WIB",
+      "best paket pokoknya, kaka nya informatif bgttt & helpfull ++++++, aku sbg buyer jadi merasa terbantu bgt, karna + - nya juga di jelasinn, luvvvv🫶🏻💗",
+    createdAt: "18 Desember 2026, 14:10 WIB",
     colorIndex: 2,
+  },
+  {
+    id: "seed-urel",
+    name: "urel",
+    rating: 5,
+    app: "Verified Buyer",
+    message:
+      "pertama kali beli disinii bnr bnr di bantuin bgt sama admin nyaa.. admin nyaa ramah bangett fastrespon jugaa, kalo ada kendala langsung cepet bngtt diusahain biar kendala nya cepet kelarr LUVV BGTT POKOKNYAAA SAMA PELAYANAN NYAA🫶🏻🤍",
+    createdAt: "17 Desember 2026, 09:12 WIB",
+    colorIndex: 0,
   },
 ];

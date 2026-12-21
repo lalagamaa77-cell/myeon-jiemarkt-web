@@ -250,6 +250,16 @@ export function HomeView({ storeStatus, onNavigate, totalApps }: HomeViewProps) 
               <p className="text-xs font-semibold text-lavender-700/85 leading-snug">
                 {item.desc}
               </p>
+              {item.label === "+1k Proof" && (
+                <a
+                  href={SHOP_INFO.links.testimonialTelegram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-bold text-berry-600 hover:text-berry-500 underline underline-offset-2 mt-0.5"
+                >
+                  🔗 t.me/testimonimyeonjiemarktt
+                </a>
+              )}
             </div>
           );
         })}

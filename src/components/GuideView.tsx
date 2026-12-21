@@ -75,7 +75,7 @@ export function GuideView() {
     {
       id: "links",
       title: "F) Link Tambahan",
-      subtitle: "Folder profil & dokumen pricelist lengkap",
+      subtitle: "Saluran WhatsApp, profil toko & dokumen pricelist",
       emoji: "🔗",
       icon: FolderHeart,
     },
@@ -194,6 +194,9 @@ export function GuideView() {
                       <p className="leading-relaxed bg-white rounded-2xl p-4 border border-lavender-200">
                         {GUIDE_DATA.warrantyText}
                       </p>
+                      <div className="rounded-2xl bg-amber-50 border-2 border-dashed border-amber-300 px-4 py-3 text-xs sm:text-sm font-bold text-cocoa-800 leading-relaxed">
+                        📝 Noted: {GUIDE_DATA.warrantyNote}
+                      </div>
                       <a
                         href={warrantyUrl}
                         target="_blank"
@@ -269,27 +272,39 @@ export function GuideView() {
 
                   {/* F: Link Tambahan */}
                   {item.id === "links" && (
-                    <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="flex flex-col gap-3">
                       <a
-                        href={SHOP_INFO.links.profileDrive}
+                        href={SHOP_INFO.links.whatsappChannel}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover-bounce flex-1 min-h-[50px] px-5 py-3 rounded-2xl bg-white border-2 border-lavender-300 hover:border-berry-400 text-lavender-900 font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm"
+                        className="hover-bounce min-h-[50px] px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-md"
                       >
-                        <FolderHeart className="w-5 h-5 text-berry-500" />
-                        <span>Profil Toko (Drive)</span>
-                        <ExternalLink className="w-4 h-4 text-lavender-500" />
+                        <MessageCircle className="w-5 h-5" />
+                        <span>Channel WhatsApp myeonjiemarktt</span>
+                        <ExternalLink className="w-4 h-4 text-white/90" />
                       </a>
-                      <a
-                        href={SHOP_INFO.links.fullPricelistDoc}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover-bounce flex-1 min-h-[50px] px-5 py-3 rounded-2xl bg-white border-2 border-lavender-300 hover:border-berry-400 text-lavender-900 font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm"
-                      >
-                        <FileText className="w-5 h-5 text-lavender-600" />
-                        <span>Pricelist Lengkap (Docs)</span>
-                        <ExternalLink className="w-4 h-4 text-lavender-500" />
-                      </a>
+                      <div className="flex flex-col sm:flex-row gap-3">
+                        <a
+                          href={SHOP_INFO.links.profileDrive}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover-bounce flex-1 min-h-[50px] px-5 py-3 rounded-2xl bg-white border-2 border-lavender-300 hover:border-berry-400 text-lavender-900 font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <FolderHeart className="w-5 h-5 text-berry-500" />
+                          <span>Profil Toko (Drive)</span>
+                          <ExternalLink className="w-4 h-4 text-lavender-500" />
+                        </a>
+                        <a
+                          href={SHOP_INFO.links.fullPricelistDoc}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover-bounce flex-1 min-h-[50px] px-5 py-3 rounded-2xl bg-white border-2 border-lavender-300 hover:border-berry-400 text-lavender-900 font-display font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <FileText className="w-5 h-5 text-lavender-600" />
+                          <span>Pricelist Lengkap (Docs)</span>
+                          <ExternalLink className="w-4 h-4 text-lavender-500" />
+                        </a>
+                      </div>
                     </div>
                   )}
                 </div>

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { ImagePlus, Send, Star, Trash2 } from "lucide-react";
-import { INITIAL_TESTIMONIALS, PRICELIST } from "../data/data.js";
+import { ExternalLink, ImagePlus, Send, Star, Trash2 } from "lucide-react";
+import { INITIAL_TESTIMONIALS, PRICELIST, SHOP_INFO } from "../data/data.js";
 import { SHOP_ASSETS } from "../data/assets.js";
 import { formatIndonesianDateTime } from "../utils/helpers";
 import type { TestimonialItem } from "../types";
 
-const STORAGE_KEY = "myeonjiemarktt_testimonials_v1";
+const STORAGE_KEY = "myeonjiemarktt_testimonials_v2";
+const LEGACY_STORAGE_KEY = "myeonjiemarktt_testimonials_v1";
 
 const NOTE_STYLES = [
   { bg: "bg-cream-50", border: "border-amber-200", tilt: "sticky-note-tilt-a" },
@@ -14,14 +15,26 @@ const NOTE_STYLES = [
 ];
 
 function loadTestimonials(): TestimonialItem[] {
+  const seeds = INITIAL_TESTIMONIALS as TestimonialItem[];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_TESTIMONIALS as TestimonialItem[];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    return INITIAL_TESTIMONIALS as TestimonialItem[];
+    const rawV2 = localStorage.getItem(STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (rawLegacy) {
+      const legacyParsed = JSON.parse(rawLegacy);
+      if (Array.isArray(legacyParsed)) {
+        const customOnly = legacyParsed.filter(
+          (item: TestimonialItem) => item && typeof item.id === "string" && !item.id.startsWith("seed-")
+        );
+        return [...customOnly, ...seeds];
+      }
+    }
+    return seeds;
   } catch {
-    return INITIAL_TESTIMONIALS as TestimonialItem[];
+    return seeds;
   }
 }
 
@@ -261,15 +274,25 @@ export function TestimonialsView() {
 
       {/* Proof Gallery Slots */}
       <section className="bakery-glass rounded-[2rem] p-5 sm:p-6 bakery-dashed glow-card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
             <h3 className="font-display text-xl font-bold text-lavender-900">
               Galeri Bukti Testimoni (+1k Proof) 📸
             </h3>
             <p className="text-xs font-semibold text-lavender-700">
-              Slot gambar siap diganti dengan screenshot bukti di <code className="font-mono bg-white px-1.5 py-0.5 rounded">src/data/assets.js</code>
+              Cek ribuan bukti transaksi real langsung di channel Telegram kami atau ganti slot gambar di <code className="font-mono bg-white px-1.5 py-0.5 rounded">src/data/assets.js</code>
             </p>
           </div>
+          <a
+            href={SHOP_INFO.links.testimonialTelegram}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover-bounce glow-btn-primary min-h-[46px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-lavender-500 text-white font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+          >
+            <Send className="w-4 h-4" />
+            <span>🔗 Lihat Proof di Telegram</span>
+            <ExternalLink className="w-3.5 h-3.5 opacity-90" />
+          </a>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
