@@ -150,10 +150,10 @@ service cloud.firestore {
     }
 
     // ==================== /apps/{appId} ====================
-    // Storefront pricelist catalog: public read, verified admin-only write
+    // Storefront pricelist catalog: public read (get + list), verified admin-only write
     match /apps/{appId} {
       allow get: if isValidAppId(appId);
-      allow list: if resource.data.keys().hasAll(['id', 'name', 'category']);
+      allow list: if true;
 
       allow create: if isSignedIn()
         && isValidAppId(appId)

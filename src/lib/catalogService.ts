@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -107,6 +108,24 @@ export function mergeCatalogWithOverrides(
 }
 
 /**
+ * Ambil ulang seluruh override katalog `/apps` langsung dari server Firestore (tanpa cache).
+ */
+export async function fetchCatalogOverridesFromServer(): Promise<
+  Record<string, CatalogOverrideDoc>
+> {
+  const q = query(collection(db, APPS_COLLECTION), limit(200));
+  const snapshot = await getDocsFromServer(q);
+  const next: Record<string, CatalogOverrideDoc> = {};
+  snapshot.forEach((d) => {
+    const data = d.data() as Partial<CatalogOverrideDoc>;
+    if (data && data.name && data.category) {
+      next[d.id] = { ...(data as CatalogOverrideDoc), id: data.id || d.id };
+    }
+  });
+  return next;
+}
+
+/**
  * Subscribe realtime ke katalog `/apps` dengan limit terukur (quota-friendly).
  */
 export function subscribeCatalogOverrides(
@@ -119,14 +138,15 @@ export function subscribeCatalogOverrides(
     (snapshot) => {
       const next: Record<string, CatalogOverrideDoc> = {};
       snapshot.forEach((d) => {
-        const data = d.data() as CatalogOverrideDoc;
-        if (data && data.id) {
-          next[d.id] = data;
+        const data = d.data() as Partial<CatalogOverrideDoc>;
+        if (data && data.name && data.category) {
+          next[d.id] = { ...(data as CatalogOverrideDoc), id: data.id || d.id };
         }
       });
       onUpdate(next);
     },
     (error) => {
+      console.error("[catalogService] Gagal memuat katalog /apps:", error);
       if (onError) onError(error);
       try {
         handleFirestoreError(error, OperationType.LIST, APPS_COLLECTION);

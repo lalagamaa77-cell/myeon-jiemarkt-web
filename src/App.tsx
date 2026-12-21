@@ -23,6 +23,7 @@ import {
   type AdminAccessResult,
 } from "./lib/adminAuth";
 import {
+  fetchCatalogOverridesFromServer,
   mergeCatalogWithOverrides,
   subscribeCatalogOverrides,
   type CatalogOverrideDoc,
@@ -103,12 +104,27 @@ export default function App() {
     [catalogOverrides]
   );
 
+  const refreshCatalogOverrides = async () => {
+    try {
+      const fresh = await fetchCatalogOverridesFromServer();
+      setCatalogOverrides(fresh);
+    } catch (err) {
+      console.error("[App] Gagal refresh katalog dari server:", err);
+    }
+  };
+
   // Startup Firestore connection check + live catalog subscription
   useEffect(() => {
     void testConnection();
-    const unsubCatalog = subscribeCatalogOverrides((next) => {
-      setCatalogOverrides(next);
-    });
+    const unsubCatalog = subscribeCatalogOverrides(
+      (next) => {
+        setCatalogOverrides(next);
+      },
+      (err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[App] Sinkronisasi katalog /apps bermasalah:", msg);
+      }
+    );
     return () => unsubCatalog();
   }, []);
 
@@ -474,6 +490,7 @@ export default function App() {
         access={adminAccess}
         authReady={authReady}
         onAccessChange={setAdminAccess}
+        onRefreshCatalog={refreshCatalogOverrides}
         onShowToast={showToast}
       />
 

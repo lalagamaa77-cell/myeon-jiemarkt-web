@@ -62,6 +62,7 @@ interface AdminPanelProps {
   access: AdminAccessResult;
   authReady: boolean;
   onAccessChange: (next: AdminAccessResult) => void;
+  onRefreshCatalog?: () => Promise<void>;
   onShowToast: (msg: string) => void;
 }
 
@@ -78,6 +79,7 @@ export function AdminPanel({
   access,
   authReady,
   onAccessChange,
+  onRefreshCatalog,
   onShowToast,
 }: AdminPanelProps) {
   const [adminTab, setAdminTab] = useState<"catalog" | "admins">("catalog");
@@ -353,13 +355,17 @@ export function AdminPanel({
         },
         overrides[finalId]
       );
+      if (onRefreshCatalog) {
+        await onRefreshCatalog();
+      }
       onShowToast(
         isCreatingNew
-          ? `${appName.trim()} berhasil ditambahkan ✨`
+          ? `${appName.trim()} ditambahkan ke kategori ${category} ✨`
           : `${appName.trim()} berhasil diperbarui 💕`
       );
       closeEditor();
     } catch (err) {
+      console.error("[AdminPanel] Gagal menyimpan APK:", err);
       setFormError(
         err instanceof Error ? err.message : "Gagal menyimpan perubahan ke Firestore."
       );
@@ -372,6 +378,9 @@ export function AdminPanel({
     setSaving(true);
     try {
       await softDeleteCatalogApp(app, overrides[app.id]);
+      if (onRefreshCatalog) {
+        await onRefreshCatalog();
+      }
       setConfirmDeleteId(null);
       onShowToast(`${app.name} berhasil dihapus dari etalase.`);
     } catch (err) {
@@ -387,6 +396,9 @@ export function AdminPanel({
     setSaving(true);
     try {
       await restoreDefaultApp(id);
+      if (onRefreshCatalog) {
+        await onRefreshCatalog();
+      }
       onShowToast("Aplikasi bawaan berhasil dipulihkan ✨");
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : "Gagal memulihkan.");
