@@ -6,8 +6,14 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db, handleFirestoreError, OperationType } from "./firebase";
+import { doc, getDocFromServer } from "firebase/firestore";
+import {
+  auth,
+  db,
+  FIREBASE_DATABASE_ID,
+  handleFirestoreError,
+  OperationType,
+} from "./firebase";
 
 /**
  * SATU-SATUNYA sumber kebenaran email SUPER ADMIN (dinormalisasi lowercase).
@@ -35,6 +41,10 @@ export interface AdminAccessResult {
   isTrustedGoogleProvider: boolean;
   reason: string;
   hint?: string;
+  checkedPath?: string;
+  databaseId?: string;
+  docExists?: boolean;
+  debugError?: string;
 }
 
 const googleProvider = new GoogleAuthProvider();
@@ -93,6 +103,7 @@ export async function verifyAdminAccess(
       providerId: null,
       isTrustedGoogleProvider: false,
       reason: "Belum login.",
+      databaseId: FIREBASE_DATABASE_ID,
     };
   }
 
@@ -113,7 +124,7 @@ export async function verifyAdminAccess(
         ? tokenResult.claims.email
         : null;
   } catch (err) {
-    console.warn("Gagal memuat ulang ID token:", err);
+    console.warn("[adminAuth] Gagal memuat ulang ID token:", err);
   }
 
   const normalizedEmail = normalizeEmail(tokenEmail || user.email);
@@ -143,6 +154,7 @@ export async function verifyAdminAccess(
       providerId: tokenSignInProvider,
       isTrustedGoogleProvider,
       reason: "Akun tidak memiliki identitas email/username yang terbaca.",
+      databaseId: FIREBASE_DATABASE_ID,
     };
   }
 
@@ -160,6 +172,7 @@ export async function verifyAdminAccess(
       isTrustedGoogleProvider,
       reason: `Metode login (${tokenSignInProvider || "tidak dikenal"}) tidak didukung untuk panel admin.`,
       hint: "Gunakan login Nama & Password atau Google Sign-In.",
+      databaseId: FIREBASE_DATABASE_ID,
     };
   }
 
@@ -177,6 +190,7 @@ export async function verifyAdminAccess(
       isTrustedGoogleProvider,
       reason: `Email ${normalizedEmail} belum terverifikasi oleh provider autentikasi.`,
       hint: "Coba keluar lalu login ulang menggunakan tombol Login Google agar token JWT diperbarui.",
+      databaseId: FIREBASE_DATABASE_ID,
     };
   }
 
@@ -193,16 +207,31 @@ export async function verifyAdminAccess(
       providerId: tokenSignInProvider,
       isTrustedGoogleProvider: true,
       reason: "Terverifikasi sebagai Super Admin.",
+      databaseId: FIREBASE_DATABASE_ID,
     };
   }
 
-  // 2) Cek admin terdaftar di Firestore (/admins/{uid}) — berlaku untuk Google & Email/Password
+  // 2) Cek admin terdaftar di Firestore (/admins/{uid}) langsung dari SERVER (hindari cache basi)
+  const checkedPath = `admins/${user.uid}`;
+  let docExists = false;
+  let existingRoleValue: string | null = null;
+  let firestoreReadError: string | undefined;
+
   try {
     const adminDocRef = doc(db, "admins", user.uid);
-    const snap = await getDoc(adminDocRef);
-    if (snap.exists()) {
-      const data = snap.data() as { role?: string; email?: string };
-      if (data.role === "admin" || data.role === "super_admin") {
+    const snap = await getDocFromServer(adminDocRef);
+    docExists = snap.exists();
+
+    if (docExists) {
+      const data = snap.data() as { role?: unknown; email?: unknown } | undefined;
+      const rawRole =
+        typeof data?.role === "string" ? data.role.trim().toLowerCase() : "";
+      existingRoleValue = rawRole || null;
+
+      // Cocok dengan Firestore Rules `exists(/databases/$(database)/documents/admins/$(uid))`:
+      // Terima dokumen jika field `role` kosong/tidak diisi, "admin", atau "super_admin".
+      // Tolak hanya jika role secara eksplisit diisi status non-admin (misal "none", "disabled", "revoked").
+      if (!rawRole || rawRole === "admin" || rawRole === "super_admin") {
         return {
           isAuthenticated: true,
           isAdmin: true,
@@ -215,20 +244,85 @@ export async function verifyAdminAccess(
           providerId: tokenSignInProvider,
           isTrustedGoogleProvider: isGoogleJwt,
           reason: isPasswordJwt
-            ? "Terverifikasi sebagai Admin (Nama & Password)."
+            ? "Terverifikasi sebagai Admin (Email & Password)."
             : "Terverifikasi sebagai Admin dari database.",
+          checkedPath,
+          databaseId: FIREBASE_DATABASE_ID,
+          docExists: true,
         };
       }
+    } else {
+      console.warn("[adminAuth] Dokumen admin tidak ditemukan di server:", {
+        path: checkedPath,
+        databaseId: FIREBASE_DATABASE_ID,
+        uid: user.uid,
+      });
     }
   } catch (error) {
-    // Jika permission-denied atau offline, catat struktur error tanpa memberi akses admin!
+    const errCode =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code: unknown }).code)
+        : "";
+    const errMsg = error instanceof Error ? error.message : String(error);
+    firestoreReadError = errCode ? `[${errCode}] ${errMsg}` : errMsg;
+
+    console.error("[adminAuth] Gagal membaca dokumen admin dari server:", {
+      path: checkedPath,
+      databaseId: FIREBASE_DATABASE_ID,
+      code: errCode || "unknown",
+      message: errMsg,
+      error,
+    });
+
     try {
-      handleFirestoreError(error, OperationType.GET, `admins/${user.uid}`);
+      handleFirestoreError(error, OperationType.GET, checkedPath);
     } catch {
-      // sengaja ditahan agar UI menampilkan status non-admin secara aman
+      // tetap tampilkan pesan error asli ke UI lewat firestoreReadError (tidak ditelan!)
     }
   }
 
+  // Kasus A: Error membaca Firestore (misal permission-denied / unavailable / offline)
+  if (firestoreReadError) {
+    return {
+      isAuthenticated: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "none",
+      uid: user.uid,
+      email: normalizedEmail,
+      emailVerified: effectiveEmailVerified,
+      providerId: tokenSignInProvider,
+      isTrustedGoogleProvider: isGoogleJwt,
+      reason: `Gagal membaca dokumen /${checkedPath} dari server Firestore.`,
+      hint: "Cek pesan error asli di bawah (misalnya permission-denied atau koneksi offline) dan pastikan Firestore Security Rules sudah di-deploy.",
+      checkedPath,
+      databaseId: FIREBASE_DATABASE_ID,
+      docExists: false,
+      debugError: firestoreReadError,
+    };
+  }
+
+  // Kasus B: Dokumen ADA, tetapi field role secara eksplisit diisi nilai non-admin
+  if (docExists && existingRoleValue) {
+    return {
+      isAuthenticated: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "none",
+      uid: user.uid,
+      email: normalizedEmail,
+      emailVerified: effectiveEmailVerified,
+      providerId: tokenSignInProvider,
+      isTrustedGoogleProvider: isGoogleJwt,
+      reason: `Dokumen /${checkedPath} ditemukan, tetapi field role bernilai "${existingRoleValue}" sehingga akses admin ditolak.`,
+      hint: `Ubah field role di /${checkedPath} menjadi "admin" (atau kosongkan), lalu tekan "Periksa Ulang Akses".`,
+      checkedPath,
+      databaseId: FIREBASE_DATABASE_ID,
+      docExists: true,
+    };
+  }
+
+  // Kasus C: Dokumen benar-benar tidak ditemukan di database yang dikonfigurasi
   if (isPasswordJwt) {
     return {
       isAuthenticated: true,
@@ -240,8 +334,11 @@ export async function verifyAdminAccess(
       emailVerified: effectiveEmailVerified,
       providerId: tokenSignInProvider,
       isTrustedGoogleProvider: false,
-      reason: `Akun password ${normalizedEmail} berhasil login, tetapi UID-nya belum terdaftar di koleksi /admins/${user.uid}.`,
-      hint: "Salin UID di bawah, lalu tambahkan ke Firestore koleksi admins (dokumen ID = UID) agar akun ini bisa mengedit pricelist.",
+      reason: `Akun password ${normalizedEmail} berhasil login, tetapi dokumen /${checkedPath} tidak ditemukan di database "${FIREBASE_DATABASE_ID}".`,
+      hint: `Pastikan dokumen dibuat di database "${FIREBASE_DATABASE_ID}" (bukan "(default)"), koleksi "admins", Document ID persis "${user.uid}", lalu tekan "Periksa Ulang Akses".`,
+      checkedPath,
+      databaseId: FIREBASE_DATABASE_ID,
+      docExists: false,
     };
   }
 
@@ -257,6 +354,9 @@ export async function verifyAdminAccess(
     isTrustedGoogleProvider: true,
     reason: `Akun Ini Bukan Admin. Kamu login sebagai ${normalizedEmail} (email sudah terverifikasi Google).`,
     hint: `Silakan login menggunakan akun SUPER ADMIN (${SUPER_ADMIN_EMAIL}) atau akun Nama & Password admin yang terdaftar.`,
+    checkedPath,
+    databaseId: FIREBASE_DATABASE_ID,
+    docExists: false,
   };
 }
 

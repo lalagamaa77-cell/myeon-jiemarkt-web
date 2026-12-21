@@ -202,9 +202,22 @@ export function AdminPanel({
     try {
       const nextAccess = await verifyAdminAccess(auth.currentUser, true);
       onAccessChange(nextAccess);
-      onShowToast("Sesi login berhasil diperiksa ulang 🔄");
+      if (nextAccess.isAdmin) {
+        onShowToast(
+          nextAccess.isSuperAdmin
+            ? "Terverifikasi sebagai Super Admin 👑"
+            : "Akses admin berhasil diverifikasi ✨"
+        );
+      } else if (nextAccess.debugError) {
+        setAuthError(nextAccess.debugError);
+        onShowToast("Gagal membaca Firestore — cek pesan error di panel.");
+      } else {
+        onShowToast("Sudah dicek ulang dari server — akses belum aktif.");
+      }
     } catch (error) {
-      setAuthError(formatAuthErrorMessage(error));
+      const msg = formatAuthErrorMessage(error);
+      console.error("[AdminPanel] Gagal periksa ulang akses:", error);
+      setAuthError(msg);
     } finally {
       setAuthLoading(false);
     }
@@ -772,13 +785,53 @@ export function AdminPanel({
                   <p>
                     Provider token: <code className="font-mono">{access.providerId || "-"}</code>
                   </p>
+                  <p className="break-all">
+                    Database Firestore:{" "}
+                    <code className="font-mono text-berry-600">
+                      {access.databaseId || FIREBASE_DATABASE_ID}
+                    </code>
+                  </p>
+                  {access.checkedPath && (
+                    <p className="break-all">
+                      Path yang dicek:{" "}
+                      <code className="font-mono">/{access.checkedPath}</code>{" "}
+                      <span
+                        className={
+                          access.debugError
+                            ? "text-rose-600 font-bold"
+                            : access.docExists
+                            ? "text-amber-600 font-bold"
+                            : "text-rose-600 font-bold"
+                        }
+                      >
+                        (
+                        {access.debugError
+                          ? "gagal dibaca"
+                          : access.docExists
+                          ? "dokumen ditemukan"
+                          : "tidak ditemukan"}
+                        )
+                      </span>
+                    </p>
+                  )}
                   <p>
                     Super Admin resmi: <code className="font-mono text-berry-600">{SUPER_ADMIN_EMAIL}</code>
                   </p>
                 </div>
 
-                {authError && (
-                  <p className="text-xs font-bold text-rose-700">{authError}</p>
+                {access.debugError && (
+                  <div className="text-left rounded-2xl bg-rose-100/80 border border-rose-300 px-3.5 py-2.5 space-y-1">
+                    <p className="text-[11px] font-bold text-rose-800">
+                      Error asli dari Firestore:
+                    </p>
+                    <p className="text-[11px] font-mono text-rose-900 break-all">
+                      {access.debugError}
+                    </p>
+                  </div>
+                )}
+
+                {authError && authError !== access.debugError && (
+                  <p className="text-xs font-bold text-rose-700 break-all">{authError}</p>
                 )}
 
                 <div className="flex flex-col sm:flex-row gap-2 pt-1">
