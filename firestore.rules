@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== HELPER PRIMITIVES ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAppId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 64
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() <= 160
+        && request.auth.token.email_verified == true;
+    }
+
+    function isGoogleProvider() {
+      return isSignedIn()
+        && request.auth.token.firebase is map
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // SUPER ADMIN: strictly requires verified Google Sign-In for suhojisungpark@gmail.com
+    function isSuperAdmin() {
+      return isVerifiedEmail()
+        && isGoogleProvider()
+        && request.auth.token.email.lower() == 'suhojisungpark@gmail.com';
+    }
+
+    // ADMIN: Super Admin OR DB-backed verified admin entry in /admins/{uid}
+    function isAdmin() {
+      return isSuperAdmin()
+        || (isVerifiedEmail() && isGoogleProvider()
+            && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidCategory(cat) {
+      return cat is string
+        && cat.size() >= 1
+        && cat.size() <= 32
+        && cat in ['Streaming', 'Desain/Edit', 'AI', 'Student', 'Music', 'Seminar', 'Lainnya'];
+    }
+
+    function isValidStockStatus(status) {
+      return status is string
+        && status.size() >= 1
+        && status.size() <= 16
+        && status in ['ready', 'terbatas', 'habis'];
+    }
+
+    function isValidPlansList(plans) {
+      return plans is list
+        && plans.size() <= 20
+        && (plans.size() == 0 || (plans[0] is map && plans[0].keys().hasAll(['name', 'options'])));
+    }
+
+    function isValidAppCatalogItem(data, appId) {
+      return data.keys().hasAll([
+          'id', 'category', 'name', 'emoji', 'accent',
+          'note', 'stockStatus', 'plans', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'category', 'name', 'emoji', 'accent',
+          'note', 'askAdmin', 'stockStatus', 'plans',
+          'planStocks', 'deleted', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == appId
+        && isValidAppId(data.id)
+        && isValidCategory(data.category)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.emoji is string
+        && data.emoji.size() >= 1
+        && data.emoji.size() <= 16
+        && data.accent is string
+        && data.accent.size() >= 4
+        && data.accent.size() <= 7
+        && data.accent.matches('^#[0-9a-fA-F]{6}$')
+        && data.note is string
+        && data.note.size() <= 500
+        && (!('askAdmin' in data) || data.askAdmin is bool)
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('planStocks' in data) || (data.planStocks is map && data.planStocks.size() <= 25))
+        && isValidStockStatus(data.stockStatus)
+        && isValidPlansList(data.plans)
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'addedBy', 'createdAt'])
+        && data.uid is string
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.role is string
+        && data.role in ['admin', 'super_admin']
+        && data.addedBy is string
+        && data.addedBy.size() >= 1
+        && data.addedBy.size() <= 128
+        && data.addedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // ==================== TEST CONNECTION ====================
+    // Read-only single doc health check (no PII, no list, no write)
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // ==================== /apps/{appId} ====================
+    // Storefront pricelist catalog: public read, verified admin-only write
+    match /apps/{appId} {
+      allow get: if isValidAppId(appId);
+      allow list: if resource.data.keys().hasAll(['id', 'name', 'category']);
+
+      allow create: if isSignedIn()
+        && isValidAppId(appId)
+        && isValidAppCatalogItem(incoming(), appId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidAppId(appId)
+        && isValidAppCatalogItem(incoming(), appId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'name', 'emoji', 'accent',
+          'note', 'askAdmin', 'stockStatus', 'plans',
+          'planStocks', 'deleted', 'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidAppId(appId)
+        && isAdmin();
+    }
+
+    // ==================== /admins/{uid} ====================
+    // PII isolation: readable only by owner or Super Admin; writable strictly by Super Admin
+    match /admins/{uid} {
+      allow get: if isSignedIn()
+        && isValidId(uid)
+        && (request.auth.uid == uid || isSuperAdmin());
+
+      allow list: if isSuperAdmin()
+        && resource.data.keys().hasAll(['uid', 'email', 'role']);
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidAdminMember(incoming(), uid)
+        && incoming().createdAt == request.time
+        && isSuperAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidAdminMember(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().addedBy == existing().addedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role'])
+        && isSuperAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidId(uid)
+        && isSuperAdmin();
+    }
+  }
+}

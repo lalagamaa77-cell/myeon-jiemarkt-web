@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "AppCatalogItem": {
+      "title": "AppCatalogItem",
+      "description": "Aplikasi premium dan daftar paket harga serta status stok yang dapat dikelola oleh Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Slug unik aplikasi",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori aplikasi di etalase",
+          "enum": ["Streaming", "Desain/Edit", "AI", "Student", "Music", "Seminar", "Lainnya"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama aplikasi yang ditampilkan",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Emoji fallback aplikasi",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "accent": {
+          "type": "string",
+          "description": "Kode warna hex aksen",
+          "minLength": 4,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Catatan/penjelasan aplikasi",
+          "maxLength": 500
+        },
+        "askAdmin": {
+          "type": "boolean",
+          "description": "Jika true maka tampil Tanya admin ✨"
+        },
+        "stockStatus": {
+          "type": "string",
+          "description": "Status stok level aplikasi",
+          "enum": ["ready", "terbatas", "habis"]
+        },
+        "plans": {
+          "type": "array",
+          "description": "Daftar paket dan opsi durasi harga (maksimal 20 paket)"
+        },
+        "planStocks": {
+          "type": "object",
+          "description": "Override status stok per paket"
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Penanda hapus lunak agar item bawaan tidak muncul kembali"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID admin yang terakhir memperbarui",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp saat dibuat"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp saat terakhir diperbarui"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "name",
+        "emoji",
+        "accent",
+        "note",
+        "stockStatus",
+        "plans",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Daftar admin tambahan yang hanya boleh dikelola oleh SUPER ADMIN (suhojisungpark@gmail.com).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID admin",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Email Google terverifikasi milik admin",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "description": "Peran akses admin",
+          "enum": ["admin", "super_admin"]
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID Super Admin yang menambahkan",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp saat ditambahkan"
+        }
+      },
+      "required": ["uid", "email", "role", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/apps/{appId}": {
+      "schema": { "$ref": "#/entities/AppCatalogItem" },
+      "description": "Katalog pricelist dan stok aplikasi (baca publik, tulis khusus admin terverifikasi)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Data hak akses admin tambahan (baca hanya pemilik/super admin, tulis khusus super admin)."
+    }
+  }
+}

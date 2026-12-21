@@ -1,0 +1,6 @@
+{
+  "name": "myeonjiemarktt",
+  "description": "Toko aplikasi premium bertema bakery yang manis, amanah, bergaransi, dan aesthetic sejak 2023. Cek pricelist, stok, loyalty card, testimoni, dan order langsung via WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
