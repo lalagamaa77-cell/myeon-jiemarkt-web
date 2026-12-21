@@ -10,6 +10,7 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIREBASE_AUTH_DOMAIN = firebaseConfig.authDomain;
+export const FIREBASE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 
 export enum OperationType {
   CREATE = "create",

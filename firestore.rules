@@ -54,10 +54,11 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'suhojisungpark@gmail.com';
     }
 
-    // ADMIN: Super Admin OR DB-backed verified admin entry in /admins/{uid}
+    // ADMIN: Super Admin OR DB-backed admin explicitly registered in /admins/{uid}
+    // (supports both Google Sign-In and Firebase Email/Password username login)
     function isAdmin() {
       return isSuperAdmin()
-        || (isVerifiedEmail() && isGoogleProvider()
+        || (isSignedIn()
             && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 

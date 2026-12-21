@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
+  Lock,
   LogOut,
   Pencil,
   Plus,
@@ -12,14 +17,17 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  User,
   UserPlus,
   X,
 } from "lucide-react";
 import { CATEGORIES, PRICELIST, SHOP_INFO } from "../data/data.js";
 import {
+  ADMIN_USERNAME_DOMAIN,
   SUPER_ADMIN_EMAIL,
   formatAuthErrorMessage,
   signInAdminWithGoogle,
+  signInAdminWithPassword,
   signOutAdmin,
   verifyAdminAccess,
   type AdminAccessResult,
@@ -35,7 +43,12 @@ import {
   type AdminMemberDoc,
   type CatalogOverrideDoc,
 } from "../lib/catalogService";
-import { auth, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID } from "../lib/firebase";
+import {
+  auth,
+  FIREBASE_AUTH_DOMAIN,
+  FIREBASE_DATABASE_ID,
+  FIREBASE_PROJECT_ID,
+} from "../lib/firebase";
 import { formatRupiah } from "../utils/helpers";
 import type { AppProduct, PlanItem, StockLevel } from "../types";
 import { AppLogo } from "./AppLogo";
@@ -68,6 +81,10 @@ export function AdminPanel({
   onShowToast,
 }: AdminPanelProps) {
   const [adminTab, setAdminTab] = useState<"catalog" | "admins">("catalog");
+  const [loginMode, setLoginMode] = useState<"password" | "google">("password");
+  const [usernameInput, setUsernameInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
 
@@ -161,13 +178,31 @@ export function AdminPanel({
     }
   };
 
+  const handlePasswordSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthError("");
+    try {
+      const nextAccess = await signInAdminWithPassword(usernameInput, passwordInput);
+      onAccessChange(nextAccess);
+      setPasswordInput("");
+      if (nextAccess.isAdmin) {
+        onShowToast("Berhasil login sebagai Admin ✨");
+      }
+    } catch (error) {
+      setAuthError(formatAuthErrorMessage(error));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const handleRecheckToken = async () => {
     setAuthLoading(true);
     setAuthError("");
     try {
       const nextAccess = await verifyAdminAccess(auth.currentUser, true);
       onAccessChange(nextAccess);
-      onShowToast("Token Google berhasil diperiksa ulang 🔄");
+      onShowToast("Sesi login berhasil diperiksa ulang 🔄");
     } catch (error) {
       setAuthError(formatAuthErrorMessage(error));
     } finally {
@@ -179,11 +214,14 @@ export function AdminPanel({
     setAuthLoading(true);
     try {
       await signOutAdmin();
+      setPasswordInput("");
+      setAuthError("");
       onAccessChange({
         isAuthenticated: false,
         isAdmin: false,
         isSuperAdmin: false,
         role: "none",
+        uid: undefined,
         email: "",
         emailVerified: false,
         providerId: null,
@@ -407,7 +445,7 @@ export function AdminPanel({
                   ? "👑 SUPER ADMIN · Akses Penuh"
                   : access.isAdmin
                   ? "✨ ADMIN · Kelola Pricelist"
-                  : "Autentikasi Google Sign-In"}
+                  : "Login Nama & Password atau Google"}
               </p>
             </div>
           </div>
@@ -426,46 +464,251 @@ export function AdminPanel({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {!authReady ? (
             <div className="py-12 text-center text-sm font-bold text-lavender-700">
-              Memeriksa sesi login Google...
+              Memeriksa sesi login admin...
             </div>
           ) : !access.isAuthenticated ? (
             /* ================= STATE: BELUM LOGIN ================= */
-            <div className="max-w-md mx-auto py-6 text-center space-y-4">
-              <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-pink-100 to-lavender-100 flex items-center justify-center text-3xl shadow-inner">
-                🔐
-              </div>
-              <div className="space-y-1">
+            <div className="max-w-md mx-auto py-4 sm:py-6 space-y-4">
+              <div className="text-center space-y-2">
+                <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-pink-100 to-lavender-100 flex items-center justify-center text-3xl shadow-inner">
+                  🔐
+                </div>
                 <h3 className="font-display font-bold text-xl text-lavender-900">
                   Masuk Khusus Admin
                 </h3>
                 <p className="text-xs sm:text-sm font-semibold text-lavender-700 leading-relaxed">
-                  Gunakan akun Google <strong>SUPER ADMIN</strong> (
-                  <code className="font-mono text-berry-600">{SUPER_ADMIN_EMAIL}</code>
-                  ) atau admin terdaftar untuk menambah, mengedit, dan menghapus pricelist.
+                  Masuk pakai <strong>Nama & Password Akses</strong> (cocok untuk Vercel tanpa popup) atau akun Google <strong>SUPER ADMIN</strong>.
                 </p>
               </div>
 
+              {/* Switcher mode login */}
+              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-lavender-100/90 border border-lavender-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode("password");
+                    setAuthError("");
+                  }}
+                  className={`min-h-[40px] rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    loginMode === "password"
+                      ? "bg-white text-lavender-900 shadow-sm"
+                      : "text-lavender-600 hover:text-lavender-900"
+                  }`}
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Nama & Password</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode("google");
+                    setAuthError("");
+                  }}
+                  className={`min-h-[40px] rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    loginMode === "google"
+                      ? "bg-white text-lavender-900 shadow-sm"
+                      : "text-lavender-600 hover:text-lavender-900"
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Login Google</span>
+                </button>
+              </div>
+
               {authError && (
-                <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-bold text-rose-700 text-left">
-                  {authError}
+                <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-bold text-rose-700 text-left space-y-2.5">
+                  <p>{authError}</p>
+                  {authError.includes("Authorized domains") && (
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(window.location.hostname);
+                          onShowToast(`Disalin: ${window.location.hostname} 📋`);
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl bg-white border border-rose-300 text-rose-700 font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer hover:bg-rose-100"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Salin Domain</span>
+                      </button>
+                      <a
+                        href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[36px] px-3 rounded-xl bg-rose-600 text-white font-bold text-[11px] inline-flex items-center gap-1.5 hover:bg-rose-700"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Buka Authorized Domains</span>
+                      </a>
+                    </div>
+                  )}
+                  {authError.includes("Sign-in method") && (
+                    <a
+                      href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[36px] px-3 rounded-xl bg-rose-600 text-white font-bold text-[11px] inline-flex items-center gap-1.5 hover:bg-rose-700"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Aktifkan Email/Password</span>
+                    </a>
+                  )}
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                disabled={authLoading}
-                className="hover-bounce glow-btn-primary min-h-[50px] w-full rounded-2xl bg-gradient-to-r from-berry-500 to-lavender-500 text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                <ShieldCheck className="w-5 h-5" />
-                <span>{authLoading ? "Menghubungkan..." : "Login dengan Google"}</span>
-              </button>
+              {loginMode === "password" ? (
+                <div className="space-y-4">
+                  <form onSubmit={handlePasswordSignIn} className="space-y-3 text-left">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="admin-username"
+                        className="text-xs font-bold text-lavender-800 block pl-1"
+                      >
+                        Nama Admin
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-lavender-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="admin-username"
+                          type="text"
+                          autoComplete="username"
+                          placeholder="contoh: admin"
+                          value={usernameInput}
+                          onChange={(e) => setUsernameInput(e.target.value)}
+                          required
+                          className="w-full min-h-[46px] pl-10 pr-4 rounded-2xl bg-white border-2 border-lavender-200 focus:border-berry-400 focus:outline-none text-sm font-bold text-lavender-900 placeholder:text-lavender-400"
+                        />
+                      </div>
+                      {usernameInput.trim().length > 0 && !usernameInput.includes("@") && (
+                        <p className="text-[11px] font-semibold text-lavender-600 pl-1">
+                          Akun Firebase:{" "}
+                          <code className="font-mono text-berry-600">
+                            {usernameInput.trim().toLowerCase()}@{ADMIN_USERNAME_DOMAIN}
+                          </code>
+                        </p>
+                      )}
+                    </div>
 
-              <p className="text-[11px] font-semibold text-lavender-600 leading-relaxed bg-lavender-50 rounded-2xl p-3 border border-lavender-200">
-                Deploy di Vercel? Pastikan domain Vercel kamu sudah ditambahkan ke{" "}
-                <strong>Firebase Console → Authentication → Settings → Authorized domains</strong>{" "}
-                untuk project <code className="font-mono">{FIREBASE_PROJECT_ID}</code>.
-              </p>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="admin-password"
+                        className="text-xs font-bold text-lavender-800 block pl-1"
+                      >
+                        Password Akses
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-lavender-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="admin-password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          placeholder="Masukkan password akses"
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          required
+                          className="w-full min-h-[46px] pl-10 pr-12 rounded-2xl bg-white border-2 border-lavender-200 focus:border-berry-400 focus:outline-none text-sm font-bold text-lavender-900 placeholder:text-lavender-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
+                          className="w-10 h-10 absolute right-1 top-1/2 -translate-y-1/2 rounded-xl text-lavender-500 hover:bg-lavender-100 flex items-center justify-center cursor-pointer"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="hover-bounce glow-btn-primary min-h-[50px] w-full rounded-2xl bg-gradient-to-r from-berry-500 to-lavender-500 text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-2"
+                    >
+                      <KeyRound className="w-5 h-5" />
+                      <span>
+                        {authLoading ? "Memverifikasi..." : "Masuk & Edit Pricelist"}
+                      </span>
+                    </button>
+                  </form>
+
+                  <div className="text-[11px] font-semibold text-lavender-700 leading-relaxed bg-lavender-50 rounded-2xl p-3.5 border border-dashed border-lavender-300 text-left space-y-1.5">
+                    <p className="font-bold text-lavender-900">
+                      Cara membuat akun Nama & Password (sekali saja):
+                    </p>
+                    <ol className="list-decimal pl-4 space-y-1">
+                      <li>
+                        Di Firebase Console project{" "}
+                        <code className="font-mono font-bold text-berry-600">{FIREBASE_PROJECT_ID}</code>
+                        , aktifkan <strong>Email/Password</strong> di menu{" "}
+                        <strong>Authentication → Sign-in method</strong>.
+                      </li>
+                      <li>
+                        Buka tab <strong>Users → Add user</strong>, buat misalnya{" "}
+                        <code className="font-mono text-berry-600">
+                          admin@{ADMIN_USERNAME_DOMAIN}
+                        </code>{" "}
+                        + password pilihanmu, lalu salin <strong>UID</strong>-nya.
+                      </li>
+                      <li>
+                        Di Firestore database{" "}
+                        <code className="font-mono text-[10px] break-all">{FIREBASE_DATABASE_ID}</code>
+                        , tambah dokumen di koleksi <strong>admins</strong> dengan ID ={" "}
+                        <strong>UID</strong> (field: <code>uid</code>, <code>email</code>,{" "}
+                        <code>role: &quot;admin&quot;</code>, <code>addedBy</code>,{" "}
+                        <code>createdAt</code>).
+                      </li>
+                    </ol>
+                    <a
+                      href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-berry-600 underline underline-offset-2 font-bold pt-1"
+                    >
+                      <span>Buka Sign-in method di Firebase Console</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <p className="text-xs font-semibold text-lavender-700 text-center">
+                    Khusus akun Google <strong>SUPER ADMIN</strong> (
+                    <code className="font-mono text-berry-600">{SUPER_ADMIN_EMAIL}</code>
+                    ) untuk mengelola admin & akses penuh.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={authLoading}
+                    className="hover-bounce glow-btn-primary min-h-[50px] w-full rounded-2xl bg-gradient-to-r from-berry-500 to-lavender-500 text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    <ShieldCheck className="w-5 h-5" />
+                    <span>{authLoading ? "Menghubungkan..." : "Login dengan Google"}</span>
+                  </button>
+
+                  <div className="text-[11px] font-semibold text-lavender-700 leading-relaxed bg-lavender-50 rounded-2xl p-3 border border-lavender-200 space-y-1.5 text-center">
+                    <p>
+                      Project aktif:{" "}
+                      <code className="font-mono font-bold text-berry-600">{FIREBASE_PROJECT_ID}</code>{" "}
+                      · Domain saat ini:{" "}
+                      <code className="font-mono font-bold">{window.location.hostname}</code>
+                    </p>
+                    <a
+                      href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-berry-600 underline underline-offset-2 font-bold"
+                    >
+                      <span>Atur Authorized domains di Firebase Console</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           ) : !access.isAdmin ? (
             /* ================= STATE: LOGIN TAPI BUKAN ADMIN ================= */
@@ -486,12 +729,44 @@ export function AdminPanel({
 
                 <div className="text-left bg-white rounded-2xl p-3.5 border border-rose-200 space-y-1.5 text-xs font-semibold text-lavender-800">
                   <p>
-                    Email login: <strong>{access.email || "-"}</strong>
+                    Akun login: <strong>{access.email || "-"}</strong>
                   </p>
+                  {access.uid && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <p className="min-w-0 break-all">
+                        UID Akun: <code className="font-mono text-berry-600">{access.uid}</code>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (access.uid) {
+                            void navigator.clipboard?.writeText(access.uid);
+                            onShowToast("UID disalin! 📋");
+                          }
+                        }}
+                        className="min-h-[30px] px-2.5 rounded-lg bg-lavender-100 hover:bg-lavender-200 text-lavender-800 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Salin UID</span>
+                      </button>
+                    </div>
+                  )}
                   <p>
-                    Status emailVerified:{" "}
-                    <strong className={access.emailVerified ? "text-emerald-600" : "text-rose-600"}>
-                      {access.emailVerified ? "Terverifikasi Google ✓" : "Belum Terverifikasi"}
+                    Status verifikasi:{" "}
+                    <strong
+                      className={
+                        access.providerId === "password"
+                          ? "text-lavender-700"
+                          : access.emailVerified
+                          ? "text-emerald-600"
+                          : "text-rose-600"
+                      }
+                    >
+                      {access.providerId === "password"
+                        ? "Password Akses (menunggu terdaftar di /admins)"
+                        : access.emailVerified
+                        ? "Terverifikasi Google ✓"
+                        : "Belum Terverifikasi"}
                     </strong>
                   </p>
                   <p>
@@ -514,7 +789,7 @@ export function AdminPanel({
                     className="min-h-[44px] flex-1 rounded-2xl bg-white border border-lavender-300 text-lavender-800 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-lavender-50"
                   >
                     <RefreshCw className="w-4 h-4" />
-                    <span>Periksa Ulang Token</span>
+                    <span>Periksa Ulang Akses</span>
                   </button>
                   <button
                     type="button"
@@ -523,7 +798,7 @@ export function AdminPanel({
                     className="min-h-[44px] flex-1 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
-                    <span>Ganti Akun Google</span>
+                    <span>Ganti Akun</span>
                   </button>
                 </div>
               </div>
@@ -537,8 +812,15 @@ export function AdminPanel({
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-emerald-800 truncate">
-                      Login: {access.email}{" "}
-                      <span className="text-emerald-600">(Verified Google ✓)</span>
+                      Login:{" "}
+                      {access.email.endsWith(`@${ADMIN_USERNAME_DOMAIN}`)
+                        ? access.email.slice(0, -(ADMIN_USERNAME_DOMAIN.length + 1))
+                        : access.email}{" "}
+                      <span className="text-emerald-600">
+                        {access.providerId === "password"
+                          ? "(Password Akses ✓)"
+                          : "(Verified Google ✓)"}
+                      </span>
                     </p>
                     <p className="text-[11px] font-semibold text-emerald-700">
                       Role:{" "}

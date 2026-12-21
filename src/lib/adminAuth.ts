@@ -1,6 +1,7 @@
 import {
   GoogleAuthProvider,
   getIdTokenResult,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -14,6 +15,12 @@ import { auth, db, handleFirestoreError, OperationType } from "./firebase";
  */
 export const SUPER_ADMIN_EMAIL = "suhojisungpark@gmail.com";
 
+/**
+ * Domain internal untuk mengubah "Nama Admin" (tanpa @) menjadi email Firebase Auth.
+ * Contoh: username "admin" -> "admin@myeonjiemarktt.app".
+ */
+export const ADMIN_USERNAME_DOMAIN = "myeonjiemarktt.app";
+
 export type AdminRole = "super_admin" | "admin" | "none";
 
 export interface AdminAccessResult {
@@ -21,6 +28,7 @@ export interface AdminAccessResult {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   role: AdminRole;
+  uid?: string;
   email: string;
   emailVerified: boolean;
   providerId: string | null;
@@ -42,8 +50,32 @@ function normalizeEmail(email: string | null | undefined): string {
 }
 
 /**
- * Periksa apakah akun benar-benar diautentikasi lewat provider Google (`google.com`)
- * dan status email_verified valid pada signed ID Token JWT terbaru.
+ * Mengubah Nama Admin (username) atau email menjadi alamat email Firebase Auth yang valid.
+ * Jika input tidak mengandung '@', otomatis ditambahkan '@myeonjiemarktt.app'.
+ */
+export function resolveAdminIdentifier(input: string): string {
+  const cleaned = input.trim().toLowerCase();
+  if (!cleaned) {
+    throw new Error("Nama admin tidak boleh kosong.");
+  }
+  if (cleaned.includes("@")) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      throw new Error("Format email admin tidak valid.");
+    }
+    return cleaned;
+  }
+  if (!/^[a-z0-9._-]+$/.test(cleaned)) {
+    throw new Error(
+      "Nama admin hanya boleh berisi huruf, angka, titik (.), garis bawah (_), atau strip (-) tanpa spasi."
+    );
+  }
+  return `${cleaned}@${ADMIN_USERNAME_DOMAIN}`;
+}
+
+/**
+ * Periksa hak akses admin dari signed ID Token JWT terbaru:
+ * - SUPER ADMIN: wajib Google Sign-In (`google.com`) + `email_verified: true` + exact email `suhojisungpark@gmail.com`.
+ * - ADMIN (Google atau Nama & Password): wajib terdaftar eksplisit di Firestore `/admins/{uid}`.
  */
 export async function verifyAdminAccess(
   user: User | null,
@@ -55,6 +87,7 @@ export async function verifyAdminAccess(
       isAdmin: false,
       isSuperAdmin: false,
       role: "none",
+      uid: undefined,
       email: "",
       emailVerified: false,
       providerId: null,
@@ -88,15 +121,15 @@ export async function verifyAdminAccess(
     (p) => p.providerId === "google.com"
   );
   const isGoogleJwt = tokenSignInProvider === "google.com";
+  const isPasswordJwt = tokenSignInProvider === "password";
   const isGoogleLinked =
     Boolean(googleProviderRecord) &&
     normalizeEmail(googleProviderRecord?.email) === normalizedEmail;
   const isTrustedGoogleProvider = isGoogleJwt || isGoogleLinked;
 
-  // Catatan keamanan:
   // Token JWT `email_verified === true` selalu menjadi acuan utama.
-  // Kita tidak mengizinkan email belum terverifikasi lolos hanya karena nama domain.
-  const effectiveEmailVerified = tokenEmailVerified || (isTrustedGoogleProvider && user.emailVerified);
+  const effectiveEmailVerified =
+    tokenEmailVerified || (isTrustedGoogleProvider && user.emailVerified);
 
   if (!normalizedEmail) {
     return {
@@ -104,52 +137,57 @@ export async function verifyAdminAccess(
       isAdmin: false,
       isSuperAdmin: false,
       role: "none",
+      uid: user.uid,
       email: "",
       emailVerified: false,
       providerId: tokenSignInProvider,
       isTrustedGoogleProvider,
-      reason: "Akun tidak memiliki alamat email yang terbaca.",
+      reason: "Akun tidak memiliki identitas email/username yang terbaca.",
     };
   }
 
-  if (!effectiveEmailVerified) {
+  // Tolak provider selain Google Sign-In dan Email/Password
+  if (!isGoogleJwt && !isPasswordJwt) {
     return {
       isAuthenticated: true,
       isAdmin: false,
       isSuperAdmin: false,
       role: "none",
+      uid: user.uid,
+      email: normalizedEmail,
+      emailVerified: effectiveEmailVerified,
+      providerId: tokenSignInProvider,
+      isTrustedGoogleProvider,
+      reason: `Metode login (${tokenSignInProvider || "tidak dikenal"}) tidak didukung untuk panel admin.`,
+      hint: "Gunakan login Nama & Password atau Google Sign-In.",
+    };
+  }
+
+  // Untuk Google Sign-In, tetap wajib email_verified valid
+  if (isGoogleJwt && !effectiveEmailVerified) {
+    return {
+      isAuthenticated: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "none",
+      uid: user.uid,
       email: normalizedEmail,
       emailVerified: false,
       providerId: tokenSignInProvider,
       isTrustedGoogleProvider,
       reason: `Email ${normalizedEmail} belum terverifikasi oleh provider autentikasi.`,
-      hint: isTrustedGoogleProvider
-        ? "Coba keluar lalu login ulang menggunakan tombol Login Google agar token JWT diperbarui."
-        : "Gunakan login resmi melalui tombol Google Sign-In.",
-    };
-  }
-
-  if (!isGoogleJwt) {
-    return {
-      isAuthenticated: true,
-      isAdmin: false,
-      isSuperAdmin: false,
-      role: "none",
-      email: normalizedEmail,
-      emailVerified: true,
-      providerId: tokenSignInProvider,
-      isTrustedGoogleProvider,
-      reason: `Akun ${normalizedEmail} harus masuk langsung menggunakan Google Sign-In.`,
+      hint: "Coba keluar lalu login ulang menggunakan tombol Login Google agar token JWT diperbarui.",
     };
   }
 
   // 1) Cek SUPER ADMIN (ketat: Google Sign-In + email_verified JWT + exact email match)
-  if (normalizedEmail === SUPER_ADMIN_EMAIL) {
+  if (isGoogleJwt && effectiveEmailVerified && normalizedEmail === SUPER_ADMIN_EMAIL) {
     return {
       isAuthenticated: true,
       isAdmin: true,
       isSuperAdmin: true,
       role: "super_admin",
+      uid: user.uid,
       email: normalizedEmail,
       emailVerified: true,
       providerId: tokenSignInProvider,
@@ -158,7 +196,7 @@ export async function verifyAdminAccess(
     };
   }
 
-  // 2) Cek admin tambahan dari Firestore (/admins/{uid})
+  // 2) Cek admin terdaftar di Firestore (/admins/{uid}) — berlaku untuk Google & Email/Password
   try {
     const adminDocRef = doc(db, "admins", user.uid);
     const snap = await getDoc(adminDocRef);
@@ -168,13 +206,17 @@ export async function verifyAdminAccess(
         return {
           isAuthenticated: true,
           isAdmin: true,
-          isSuperAdmin: data.role === "super_admin",
-          role: data.role === "super_admin" ? "super_admin" : "admin",
+          // Super Admin hanya aktif dari Google Sign-In suhojisungpark@gmail.com (sesuai Firestore Rules)
+          isSuperAdmin: false,
+          role: "admin",
+          uid: user.uid,
           email: normalizedEmail,
-          emailVerified: true,
+          emailVerified: effectiveEmailVerified,
           providerId: tokenSignInProvider,
-          isTrustedGoogleProvider: true,
-          reason: "Terverifikasi sebagai Admin dari database.",
+          isTrustedGoogleProvider: isGoogleJwt,
+          reason: isPasswordJwt
+            ? "Terverifikasi sebagai Admin (Nama & Password)."
+            : "Terverifikasi sebagai Admin dari database.",
         };
       }
     }
@@ -187,23 +229,52 @@ export async function verifyAdminAccess(
     }
   }
 
+  if (isPasswordJwt) {
+    return {
+      isAuthenticated: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "none",
+      uid: user.uid,
+      email: normalizedEmail,
+      emailVerified: effectiveEmailVerified,
+      providerId: tokenSignInProvider,
+      isTrustedGoogleProvider: false,
+      reason: `Akun password ${normalizedEmail} berhasil login, tetapi UID-nya belum terdaftar di koleksi /admins/${user.uid}.`,
+      hint: "Salin UID di bawah, lalu tambahkan ke Firestore koleksi admins (dokumen ID = UID) agar akun ini bisa mengedit pricelist.",
+    };
+  }
+
   return {
     isAuthenticated: true,
     isAdmin: false,
     isSuperAdmin: false,
     role: "none",
+    uid: user.uid,
     email: normalizedEmail,
     emailVerified: true,
     providerId: tokenSignInProvider,
     isTrustedGoogleProvider: true,
     reason: `Akun Ini Bukan Admin. Kamu login sebagai ${normalizedEmail} (email sudah terverifikasi Google).`,
-    hint: `Silakan login menggunakan akun SUPER ADMIN (${SUPER_ADMIN_EMAIL}) untuk mengakses panel admin.`,
+    hint: `Silakan login menggunakan akun SUPER ADMIN (${SUPER_ADMIN_EMAIL}) atau akun Nama & Password admin yang terdaftar.`,
   };
 }
 
 export async function signInAdminWithGoogle(): Promise<AdminAccessResult> {
   const result = await signInWithPopup(auth, googleProvider);
   // Selalu force refresh token tepat setelah login Google agar klaim email_verified pasti terbaru
+  return verifyAdminAccess(result.user, true);
+}
+
+export async function signInAdminWithPassword(
+  usernameOrEmail: string,
+  password: string
+): Promise<AdminAccessResult> {
+  const resolvedEmail = resolveAdminIdentifier(usernameOrEmail);
+  if (!password) {
+    throw new Error("Password akses wajib diisi.");
+  }
+  const result = await signInWithEmailAndPassword(auth, resolvedEmail, password);
   return verifyAdminAccess(result.user, true);
 }
 
@@ -218,6 +289,18 @@ export function formatAuthErrorMessage(error: unknown): string {
       : "";
 
   switch (code) {
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "Nama admin atau password akses salah. Cek lagi ejaannya ya.";
+    case "auth/invalid-email":
+      return "Format nama admin/email tidak valid.";
+    case "auth/operation-not-allowed":
+      return "Login Nama & Password belum diaktifkan. Aktifkan Email/Password di Firebase Console → Authentication → Sign-in method.";
+    case "auth/too-many-requests":
+      return "Terlalu banyak percobaan login gagal. Tunggu sebentar lalu coba lagi ya.";
+    case "auth/user-disabled":
+      return "Akun admin ini sedang dinonaktifkan di Firebase Console.";
     case "auth/popup-closed-by-user":
       return "Popup login Google ditutup sebelum selesai.";
     case "auth/popup-blocked":
@@ -229,6 +312,6 @@ export function formatAuthErrorMessage(error: unknown): string {
     case "auth/cancelled-popup-request":
       return "Permintaan login dibatalkan karena ada jendela login lain yang aktif.";
     default:
-      return error instanceof Error ? error.message : "Gagal melakukan autentikasi Google.";
+      return error instanceof Error ? error.message : "Gagal melakukan autentikasi.";
   }
 }
